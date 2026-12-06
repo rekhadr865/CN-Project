@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Energy Metering &amp; Interactive Billing System</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Left Navy Sidebar (11 Navigation Sections) -->
+        <aside class="sidebar no-print">
+            <div class="brand">
+                <div class="brand-icon">⚡</div>
+                <div>
+                    <div class="brand-title">SmartGrid Utility</div>
+                    <div class="brand-sub">Metering &amp; Billing System</div>
+                </div>
+            </div>
+
+            <nav class="nav-menu">
+                <button class="nav-item active" data-page="dashboard">1. Dashboard</button>
+                <button class="nav-item" data-page="customers">2. Customer Management</button>
+                <button class="nav-item" data-page="meters">3. Meter Management</button>
+                <button class="nav-item" data-page="readings">4. Meter Readings</button>
+                <button class="nav-item" data-page="live">5. Live Monitoring</button>
+                <button class="nav-item" data-page="billing">6. Electricity Billing</button>
+                <button class="nav-item" data-page="payments">7. Payment Management</button>
+                <button class="nav-item" data-page="analytics">8. Energy Analytics</button>
+                <button class="nav-item" data-page="alerts">
+                    9. Alerts
+                    <span id="nav-alert-badge" class="nav-badge hidden">0</span>
+                </button>
+                <button class="nav-item" data-page="mqtt">10. MQTT Monitoring</button>
+                <button class="nav-item" data-page="settings">11. Settings</button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="status-pill">
+                    <span class="dot dot-red" id="sidebar-broker-dot"></span>
+                    <span id="sidebar-broker-text">Broker: Checking...</span>
+                </div>
+                <div class="status-pill">
+                    <span class="dot dot-gray" id="sidebar-sim-dot"></span>
+                    <span id="sidebar-sim-text">Sim: Stopped</span>
+                </div>
+                <div class="sim-disclaimer">Stage 1 &amp; 2 • Mosquitto MQTT + SQLite</div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-content">
+            <header class="topbar no-print">
+                <div>
+                    <h1 id="page-title">Dashboard</h1>
+                    <p id="page-subtitle" class="subtitle">Smart Energy Metering, Real MQTT Telemetry &amp; Interactive Billing</p>
+                </div>
+                <div class="topbar-actions">
+                    <div class="sse-indicator">
+                        <span class="dot dot-gray" id="sse-dot"></span>
+                        <span id="sse-text">Live Stream: Connecting</span>
+                    </div>
+                    <button class="btn btn-outline btn-sm" id="btn-refresh-all">Refresh Data</button>
+                </div>
+            </header>
+
+            <!-- Global Toast / Confirmation Banner -->
+            <div id="toast-container" class="toast-container no-print"></div>
+
+            <!-- Broker Disconnection Warning Banner -->
+            <div id="broker-warning-banner" class="alert-banner alert-banner-danger hidden no-print">
+                <strong>MQTT Broker Disconnected:</strong> Unable to reach Eclipse Mosquitto at <code id="banner-broker-url">localhost:1883</code>. Automatic MQTT readings cannot be delivered until Mosquitto is running.
+            </div>
+
+            <!-- 1. DASHBOARD OVERVIEW -->
+            <section id="page-dashboard" class="page active">
+                <div class="card control-bar">
+                    <div class="control-group">
+                        <span class="control-label">Quick Actions:</span>
+                        <button class="btn btn-primary btn-sm" data-goto="customers">+ Add Customer</button>
+                        <button class="btn btn-primary btn-sm" data-goto="meters">+ Register Meter</button>
+                        <button class="btn btn-primary btn-sm" data-goto="readings">+ Enter Reading</button>
+                        <button class="btn btn-success btn-sm" id="dash-btn-start-sim">Start Simulation</button>
+                        <button class="btn btn-outline btn-sm" data-goto="billing">Generate Bill</button>
+                    </div>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Registered Customers</div>
+                        <div class="kpi-value" id="kpi-total-customers">0</div>
+                        <div class="kpi-foot">Saved in SQLite</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Registered Meters</div>
+                        <div class="kpi-value" id="kpi-total-meters">0</div>
+                        <div class="kpi-foot"><span id="kpi-online-meters">0</span> Online • <span id="kpi-offline-meters">0</span> Offline</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Energy (Latest)</div>
+                        <div class="kpi-value text-blue" id="kpi-total-energy">0.00 kWh</div>
+                        <div class="kpi-foot">Avg Power: <span id="kpi-avg-power">0.00 W</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Total Bills Generated</div>
+                        <div class="kpi-value" id="kpi-total-bills">0</div>
+                        <div class="kpi-foot"><span id="kpi-unpaid-count">0</span> Unpaid (₹<span id="kpi-unpaid-amount">0</span>)</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Revenue Collected</div>
+                        <div class="kpi-value text-green" id="kpi-paid-amount">₹0.00</div>
+                        <div class="kpi-foot">Simulated payments</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Active Alerts</div>
+                        <div class="kpi-value text-orange" id="kpi-active-alerts">0</div>
+                        <div class="kpi-foot">Unacknowledged alerts</div>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Current Power by House (W)</h2>
+                            <span class="tag tag-gray">Live Snapshot</span>
+                        </div>
+                        <div class="chart-wrap"><canvas id="overviewPowerChart"></canvas></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Recent Active Alerts</h2>
+                            <button class="btn btn-link btn-sm" data-goto="alerts">View All</button>
+                        </div>
+                        <div id="overview-alerts-list" class="simple-list">
+                            <p class="muted">No active alerts.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. CUSTOMER MANAGEMENT -->
+            <section id="page-customers" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 id="customer-form-title">Add New Customer</h2>
+                        <span class="tag tag-blue">Auto-Generated Customer ID</span>
+                    </div>
+                    <form id="customer-form" class="form-grid">
+                        <input type="hidden" id="cust-edit-id">
+                        <div class="form-field">
+                            <label>Customer ID</label>
+                            <input type="text" id="cust-id-display" value="Auto-generated (e.g. CUST1001)" disabled>
+                        </div>
+                        <div class="form-field">
+                            <label for="cust-name">Customer Name *</label>
+                            <input type="text" id="cust-name" required placeholder="e.g. Rahul Sharma">
+                        </div>
+                        <div class="form-field">
+                            <label for="cust-phone">Phone Number *</label>
+                            <input type="text" id="cust-phone" required placeholder="e.g. 9876543210">
+                        </div>
+                        <div class="form-field">
+                            <label for="cust-email">Email (Optional)</label>
+                            <input type="email" id="cust-email" placeholder="e.g. rahul@example.com">
+                        </div>
+                        <div class="form-field">
+                            <label for="cust-house">House Number *</label>
+                            <input type="text" id="cust-house" required placeholder="e.g. 101">
+                        </div>
+                        <div class="form-field">
+                            <label for="cust-type">Connection Type *</label>
+                            <select id="cust-type" required>
+                                <option value="Residential">Residential</option>
+                                <option value="Commercial">Commercial</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="cust-tariff">Default Tariff Plan</label>
+                            <select id="cust-tariff"></select>
+                        </div>
+                        <div class="form-field">
+                            <label for="cust-reg-date">Registration Date</label>
+                            <input type="date" id="cust-reg-date">
+                        </div>
+                        <div class="form-field form-full">
+                            <label for="cust-address">Address *</label>
+                            <input type="text" id="cust-address" required placeholder="Full residential or commercial address">
+                        </div>
+                        <div class="form-actions form-full">
+                            <button type="submit" class="btn btn-primary" id="btn-save-customer">+ Add Customer</button>
+                            <button type="button" class="btn btn-outline hidden" id="btn-cancel-customer">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Registered Customers</h2>
+                        <input type="text" id="customer-search" class="input-sm" placeholder="Search by ID, Name, Phone, House...">
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Customer ID</th>
+                                    <th>Name</th>
+                                    <th>Phone</th>
+                                    <th>House No.</th>
+                                    <th>Type</th>
+                                    <th>Meters</th>
+                                    <th>Registered</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="customers-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="customer-profile-card" class="card hidden">
+                    <div class="card-header">
+                        <h2 id="cust-profile-title">Customer Profile</h2>
+                        <button class="btn btn-outline btn-sm" id="btn-close-cust-profile">Close</button>
+                    </div>
+                    <div id="cust-profile-details" class="meta-grid"></div>
+                </div>
+            </section>
+
+            <!-- 3. METER MANAGEMENT -->
+            <section id="page-meters" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 id="meter-form-title">Register Electricity Meter</h2>
+                    </div>
+                    <form id="meter-form" class="form-grid">
+                        <input type="hidden" id="meter-edit-mode" value="create">
+                        <div class="form-field">
+                            <label for="reg-meter-id">Meter ID *</label>
+                            <input type="text" id="reg-meter-id" required placeholder="e.g. MTR201">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-meter-customer">Assign to Customer</label>
+                            <select id="reg-meter-customer">
+                                <option value="">-- Unassigned --</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-meter-house">House Number *</label>
+                            <input type="text" id="reg-meter-house" required placeholder="e.g. 201">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-meter-type">Meter Type *</label>
+                            <select id="reg-meter-type" required>
+                                <option value="Manual Meter">Manual Meter</option>
+                                <option value="Virtual Smart Meter">Virtual Smart Meter</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-meter-date">Installation Date</label>
+                            <input type="date" id="reg-meter-date">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-meter-initial">Initial Reading (kWh)</label>
+                            <input type="number" id="reg-meter-initial" min="0" step="0.01" value="0">
+                        </div>
+                        <div class="form-actions form-full">
+                            <button type="submit" class="btn btn-primary" id="btn-save-meter">+ Register Meter</button>
+                            <button type="button" class="btn btn-outline hidden" id="btn-cancel-meter">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>All Electricity Meters</h2>
+                        <div class="filter-bar">
+                            <input type="text" id="meter-search" class="input-sm" placeholder="Search Meter ID, House, Customer...">
+                            <select id="meter-status-filter" class="input-sm">
+                                <option value="all">All Statuses</option>
+                                <option value="online">Online</option>
+                                <option value="active">Active</option>
+                                <option value="warning">Warning</option>
+                                <option value="offline">Offline</option>
+                                <option value="inactive">Inactive</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Meter ID</th>
+                                    <th>Customer</th>
+                                    <th>House</th>
+                                    <th>Type</th>
+                                    <th>Power (W)</th>
+                                    <th>Energy (kWh)</th>
+                                    <th>Status</th>
+                                    <th>Last Updated</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="meters-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="meter-detail-card" class="card hidden">
+                    <div class="card-header">
+                        <h2 id="meter-detail-title">Meter Details</h2>
+                        <button class="btn btn-outline btn-sm" id="btn-close-meter-detail">Close</button>
+                    </div>
+                    <div id="meter-detail-meta" class="meta-grid"></div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Timestamp</th>
+                                    <th>Source</th>
+                                    <th>Power (W)</th>
+                                    <th>Energy (kWh)</th>
+                                    <th>Units</th>
+                                </tr>
+                            </thead>
+                            <tbody id="meter-detail-history"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. METER READINGS (MODE A: MANUAL + MODE B: AUTOMATIC MQTT) -->
+            <section id="page-readings" class="page">
+                <div class="grid-2">
+                    <!-- MODE A: MANUAL METER READING -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Mode A: Manual Meter Reading</h2>
+                            <span class="tag tag-blue">Direct SQLite Entry</span>
+                        </div>
+                        <form id="manual-reading-form" class="form-grid">
+                            <div class="form-field">
+                                <label for="man-customer">Select Customer</label>
+                                <select id="man-customer">
+                                    <option value="">-- All / Select Customer --</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="man-meter">Select Meter ID *</label>
+                                <select id="man-meter" required></select>
+                            </div>
+                            <div class="form-field">
+                                <label for="man-month">Billing Month *</label>
+                                <input type="month" id="man-month" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="man-date">Reading Date *</label>
+                                <input type="date" id="man-date" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="man-prev">Previous Reading (kWh) *</label>
+                                <input type="number" id="man-prev" min="0" step="0.01" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="man-curr">Current Reading (kWh) *</label>
+                                <input type="number" id="man-curr" min="0" step="0.01" required>
+                            </div>
+                            <div class="form-field form-full">
+                                <div class="calc-preview-box">
+                                    Units Consumed: <strong id="man-units-preview">0.00 kWh</strong>
+                                </div>
+                            </div>
+                            <div class="form-actions form-full">
+                                <button type="submit" class="btn btn-primary">+ Save Manual Reading</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- MODE B: AUTOMATIC VIRTUAL METER SIMULATION -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Mode B: Automatic Virtual Meter (MQTT)</h2>
+                            <span class="tag tag-green">Stage 1 &amp; 2</span>
+                        </div>
+                        <p class="muted" style="margin-bottom: 12px;">
+                            Generates physically consistent V, A, W, and cumulative kWh readings and publishes them over real Eclipse Mosquitto MQTT (<code>smartmeter/house&lt;id&gt;/readings</code>).
+                        </p>
+                        <div class="control-group" style="margin-bottom: 14px;">
+                            <button class="btn btn-success btn-sm" id="btn-sim-start">Start Simulation</button>
+                            <button class="btn btn-warning btn-sm" id="btn-sim-pause">Pause</button>
+                            <button class="btn btn-primary btn-sm" id="btn-sim-resume">Resume</button>
+                            <button class="btn btn-danger btn-sm" id="btn-sim-stop">Stop</button>
+                            <button class="btn btn-outline btn-sm" id="btn-sim-reset">Reset</button>
+                        </div>
+                        <div class="control-group">
+                            <button class="btn btn-outline btn-sm" id="btn-sim-trigger-all">Generate Readings for All Meters</button>
+                            <label for="sim-interval-select" class="control-label">Interval:</label>
+                            <select id="sim-interval-select" class="input-sm">
+                                <option value="2000">2 seconds</option>
+                                <option value="5000" selected>5 seconds (Default)</option>
+                                <option value="10000">10 seconds</option>
+                                <option value="15000">15 seconds</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- READING HISTORY WITH SOURCE IDENTIFICATION -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Meter Reading History</h2>
+                        <div class="filter-bar">
+                            <select id="reading-source-filter" class="input-sm">
+                                <option value="all">All Sources</option>
+                                <option value="Manual">Manual Only</option>
+                                <option value="Automatic MQTT">Automatic MQTT Only</option>
+                            </select>
+                            <button class="btn btn-outline btn-sm" id="btn-reload-readings">Refresh</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Timestamp</th>
+                                    <th>Source</th>
+                                    <th>Meter ID</th>
+                                    <th>Customer</th>
+                                    <th>Prev / Curr (kWh)</th>
+                                    <th>Units / Energy</th>
+                                    <th>Power (W)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="readings-history-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. LIVE MONITORING -->
+            <section id="page-live" class="page">
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>House Consumption &amp; Comm Status</h2>
+                            <span class="tag tag-green">Updated via MQTT + SSE</span>
+                        </div>
+                        <div id="live-meters-grid" class="live-grid"></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Latest Received MQTT Messages</h2>
+                            <span class="muted" id="live-msg-counter">0 messages</span>
+                        </div>
+                        <div id="live-messages-feed" class="feed-list">
+                            <p class="muted">Waiting for incoming MQTT messages on <code>smartmeter/+/readings</code>...</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 6. ELECTRICITY BILLING & TARIFF MANAGEMENT -->
+            <section id="page-billing" class="page">
+                <div class="grid-2">
+                    <!-- BILL GENERATOR -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Calculate &amp; Generate Electricity Bill</h2>
+                        </div>
+                        <form id="billing-form" class="form-grid">
+                            <div class="form-field">
+                                <label for="bill-customer">Select Customer *</label>
+                                <select id="bill-customer" required></select>
+                            </div>
+                            <div class="form-field">
+                                <label for="bill-meter">Select Meter ID *</label>
+                                <select id="bill-meter" required></select>
+                            </div>
+                            <div class="form-field">
+                                <label for="bill-month">Billing Month *</label>
+                                <select id="bill-month" required>
+                                    <option value="January">January</option><option value="February">February</option>
+                                    <option value="March">March</option><option value="April">April</option>
+                                    <option value="May">May</option><option value="June">June</option>
+                                    <option value="July">July</option><option value="August">August</option>
+                                    <option value="September">September</option><option value="October">October</option>
+                                    <option value="November">November</option><option value="December">December</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="bill-year">Billing Year *</label>
+                                <input type="number" id="bill-year" min="2020" max="2035" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="bill-prev">Previous Reading (kWh) *</label>
+                                <input type="number" id="bill-prev" min="0" step="0.01" required>
+                                <small id="bill-prev-source" class="muted"></small>
+                            </div>
+                            <div class="form-field">
+                                <label for="bill-curr">Current Reading (kWh) *</label>
+                                <input type="number" id="bill-curr" min="0" step="0.01" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="bill-tariff">Tariff Plan *</label>
+                                <select id="bill-tariff" required></select>
+                            </div>
+                            <div class="form-field">
+                                <label for="bill-audit">Edit / Audit Note (Optional)</label>
+                                <input type="text" id="bill-audit" placeholder="Reason if reading edited">
+                            </div>
+                            <div class="form-actions form-full">
+                                <button type="button" class="btn btn-outline" id="btn-calc-bill">Calculate Bill</button>
+                                <button type="submit" class="btn btn-primary" id="btn-generate-bill">Generate Bill</button>
+                            </div>
+                        </form>
+
+                        <div id="bill-calc-preview" class="bill-preview hidden"></div>
+                    </div>
+
+                    <!-- TARIFF MANAGEMENT -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Tariff Plan Management</h2>
+                            <span class="tag tag-gray">Demo Rates</span>
+                        </div>
+                        <form id="tariff-form" class="form-grid" style="margin-bottom: 14px;">
+                            <input type="hidden" id="tariff-edit-id">
+                            <div class="form-field">
+                                <label for="tariff-name">Plan Name *</label>
+                                <input type="text" id="tariff-name" required placeholder="e.g. Residential Standard">
+                            </div>
+                            <div class="form-field">
+                                <label for="tariff-fixed">Fixed Charge (₹) *</label>
+                                <input type="number" id="tariff-fixed" min="0" step="1" value="50" required>
+                            </div>
+                            <div class="form-field">
+                                <label for="tariff-tax">Tax (%)</label>
+                                <input type="number" id="tariff-tax" min="0" max="50" step="0.5" value="0">
+                            </div>
+                            <div class="form-field">
+                                <label for="tariff-discount">Discount (%)</label>
+                                <input type="number" id="tariff-discount" min="0" max="50" step="0.5" value="0">
+                            </div>
+                            <div class="form-field form-full">
+                                <label>Slabs (Slab 1: 0–Limit1, Slab 2: Limit1–Limit2, Slab 3: Above Limit2)</label>
+                                <div class="slab-inputs">
+                                    <input type="number" id="slab1-max" value="100" min="1" placeholder="Slab 1 Max">
+                                    <input type="number" id="slab1-rate" value="3" min="0" step="0.1" placeholder="Rate ₹">
+                                    <input type="number" id="slab2-max" value="200" min="1" placeholder="Slab 2 Max">
+                                    <input type="number" id="slab2-rate" value="5" min="0" step="0.1" placeholder="Rate ₹">
+                                    <input type="number" id="slab3-rate" value="7" min="0" step="0.1" placeholder="Above Rate ₹">
+                                </div>
+                            </div>
+                            <div class="form-actions form-full">
+                                <button type="submit" class="btn btn-primary btn-sm" id="btn-save-tariff">+ Save Tariff Plan</button>
+                                <button type="button" class="btn btn-outline btn-sm hidden" id="btn-cancel-tariff">Cancel</button>
+                            </div>
+                        </form>
+                        <div id="tariffs-list" class="simple-list"></div>
+                    </div>
+                </div>
+
+                <!-- BILLING HISTORY TABLE -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Generated Electricity Bills</h2>
+                        <div class="filter-bar">
+                            <input type="text" id="bill-search" class="input-sm" placeholder="Search Bill No, Customer, Meter...">
+                            <select id="bill-status-filter" class="input-sm">
+                                <option value="all">All Statuses</option>
+                                <option value="Unpaid">Unpaid</option>
+                                <option value="Paid">Paid</option>
+                                <option value="Overdue">Overdue</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Bill No.</th>
+                                    <th>Customer</th>
+                                    <th>Meter</th>
+                                    <th>Period</th>
+                                    <th>Units (kWh)</th>
+                                    <th>Total (₹)</th>
+                                    <th>Due Date</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bills-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 7. PAYMENT MANAGEMENT -->
+            <section id="page-payments" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Pending &amp; Processed Bill Payments</h2>
+                        <span class="tag tag-blue">Simulated Academic Payment</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Bill No.</th>
+                                    <th>Customer</th>
+                                    <th>Period</th>
+                                    <th>Amount (₹)</th>
+                                    <th>Due Date</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="payments-bills-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h2>Payment Transaction History</h2></div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Transaction Ref</th>
+                                    <th>Bill No.</th>
+                                    <th>Customer</th>
+                                    <th>Amount (₹)</th>
+                                    <th>Method</th>
+                                    <th>Payment Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="payments-history-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 8. ENERGY ANALYTICS -->
+            <section id="page-analytics" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Analytics Filters</h2>
+                        <div class="filter-bar">
+                            <select id="analytics-customer-filter" class="input-sm">
+                                <option value="">All Customers</option>
+                            </select>
+                            <input type="date" id="analytics-start-date" class="input-sm">
+                            <input type="date" id="analytics-end-date" class="input-sm">
+                            <button class="btn btn-primary btn-sm" id="btn-reload-analytics">Apply Filters</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card"><div class="card-header"><h2>Daily Consumption Trend</h2></div><div class="chart-wrap"><canvas id="chartDaily"></canvas></div></div>
+                    <div class="card"><div class="card-header"><h2>Monthly Billed Units &amp; Amount</h2></div><div class="chart-wrap"><canvas id="chartMonthly"></canvas></div></div>
+                    <div class="card"><div class="card-header"><h2>Customer-wise Consumption (kWh)</h2></div><div class="chart-wrap"><canvas id="chartCustomer"></canvas></div></div>
+                    <div class="card"><div class="card-header"><h2>House-wise Comparison (kWh)</h2></div><div class="chart-wrap"><canvas id="chartHouse"></canvas></div></div>
+                    <div class="card"><div class="card-header"><h2>Billing Amount Comparison (₹)</h2></div><div class="chart-wrap"><canvas id="chartBillingAmount"></canvas></div></div>
+                    <div class="card"><div class="card-header"><h2>Paid vs Unpaid Bills</h2></div><div class="chart-wrap"><canvas id="chartPaidUnpaid"></canvas></div></div>
+                </div>
+            </section>
+
+            <!-- 9. ALERTS -->
+            <section id="page-alerts" class="page">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>System &amp; Consumption Alerts</h2>
+                        <div class="filter-bar">
+                            <select id="alert-status-filter" class="input-sm">
+                                <option value="all">All Statuses</option>
+                                <option value="active" selected>Active Only</option>
+                                <option value="acknowledged">Acknowledged</option>
+                            </select>
+                            <select id="alert-severity-filter" class="input-sm">
+                                <option value="all">All Severities</option>
+                                <option value="Low">Low</option>
+                                <option value="Medium">Medium</option>
+                                <option value="High">High</option>
+                                <option value="Critical">Critical</option>
+                            </select>
+                            <button class="btn btn-outline btn-sm" id="btn-ack-all">Acknowledge All</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Severity</th>
+                                    <th>Type</th>
+                                    <th>Meter / House</th>
+                                    <th>Message</th>
+                                    <th>Timestamp</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="alerts-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 10. MQTT MONITORING & PERFORMANCE -->
+            <section id="page-mqtt" class="page">
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Broker Address</div>
+                        <div class="kpi-value-sm" id="mqtt-host-port">localhost:1883</div>
+                        <div class="kpi-foot">Eclipse Mosquitto</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Connection Status</div>
+                        <div class="kpi-value-sm" id="mqtt-conn-status">Disconnected</div>
+                        <div class="kpi-foot" id="mqtt-conn-time">—</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Published / Received</div>
+                        <div class="kpi-value-sm text-blue" id="mqtt-pub-recv">0 / 0</div>
+                        <div class="kpi-foot">Failed: <span id="mqtt-failed-only">0</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Avg Reporting Delay</div>
+                        <div class="kpi-value-sm text-green" id="mqtt-avg-delay">0 ms</div>
+                        <div class="kpi-foot">Min: <span id="mqtt-min-delay">0</span> ms • Max: <span id="mqtt-max-delay">0</span> ms</div>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header"><h2>Active MQTT Topics</h2></div>
+                        <ul id="mqtt-topics-list" class="topic-list"></ul>
+                    </div>
+                    <div class="card">
+                        <div class="card-header"><h2>Last Received MQTT Message</h2></div>
+                        <pre id="mqtt-last-message" class="code-box">No message received yet.</pre>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Scalability Benchmark (Real MQTT QoS 1)</h2>
+                        <div class="filter-bar">
+                            <button class="btn btn-outline btn-sm scalability-btn" data-count="5">5 Meters</button>
+                            <button class="btn btn-outline btn-sm scalability-btn" data-count="10">10 Meters</button>
+                            <button class="btn btn-outline btn-sm scalability-btn" data-count="25">25 Meters</button>
+                            <button class="btn btn-outline btn-sm scalability-btn" data-count="50">50 Meters</button>
+                            <button class="btn btn-primary btn-sm scalability-btn" data-count="100">100 Meters</button>
+                        </div>
+                    </div>
+                    <div id="scalability-result-box" class="meta-grid">
+                        <p class="muted">Run a real MQTT burst test to measure throughput and SQLite persistence.</p>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Communication &amp; System Logs</h2>
+                        <button class="btn btn-outline btn-sm" id="btn-refresh-logs">Refresh Logs</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>Timestamp</th><th>Event Type</th><th>Description</th></tr>
+                            </thead>
+                            <tbody id="mqtt-logs-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 11. SETTINGS -->
+            <section id="page-settings" class="page">
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header"><h2>Utility &amp; Alert Settings</h2></div>
+                        <form id="settings-form" class="form-grid">
+                            <div class="form-field form-full">
+                                <label for="set-company-name">Utility Company Name (Shown on Printed Bills)</label>
+                                <input type="text" id="set-company-name" value="SmartGrid Residential Power Utility">
+                            </div>
+                            <div class="form-field">
+                                <label for="input-power-threshold">High Power Alert Threshold (W)</label>
+                                <input type="number" id="input-power-threshold" min="500" max="50000" step="100" value="3500">
+                            </div>
+                            <div class="form-field">
+                                <label for="input-energy-threshold">High Consumption Alert (kWh)</label>
+                                <input type="number" id="input-energy-threshold" min="50" max="50000" step="50" value="500">
+                            </div>
+                            <div class="form-field">
+                                <label for="input-timeout-sec">Meter Comm Timeout (seconds)</label>
+                                <input type="number" id="input-timeout-sec" min="5" max="300" step="5" value="20">
+                            </div>
+                            <div class="form-actions form-full">
+                                <button type="submit" class="btn btn-primary">Save Settings</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header"><h2>Database &amp; Safe Demo Reset</h2></div>
+                        <p class="muted" style="margin-bottom: 14px;">
+                            All customers, meters, readings, bills, and payments are permanently saved in <code>data/smart_energy.db</code>. Restarting the server will not erase your records.
+                        </p>
+                        <button class="btn btn-danger" id="btn-safe-reset-db">Reset All Database Records (Requires Confirmation)</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- PRINTABLE ELECTRICITY BILL MODAL -->
+    <div id="bill-modal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-actions no-print">
+                <button class="btn btn-primary" id="btn-print-bill">Print / Download PDF</button>
+                <button class="btn btn-outline" id="btn-close-bill-modal">Close</button>
+            </div>
+            <div id="printable-bill-area" class="printable-bill"></div>
+        </div>
+    </div>
+
+    <script src="/js/app.js"></script>
+    <script src="/js/customers.js"></script>
+    <script src="/js/meters.js"></script>
+    <script src="/js/readings.js"></script>
+    <script src="/js/billing.js"></script>
+    <script src="/js/analytics.js"></script>
+    <script src="/js/mqtt.js"></script>
+</body>
+</html>

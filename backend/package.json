@@ -1,0 +1,17 @@
+{
+  "name": "smart-energy-metering-backend",
+  "version": "1.0.0",
+  "description": "Smart Energy Metering and Billing Network - Stage 1 (Virtual Smart Meters) & Stage 2 (Real MQTT Communication)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "chart.js": "^4.4.7",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "mqtt": "^5.10.3",
+    "sqlite3": "^5.1.7"
+  }
+}
